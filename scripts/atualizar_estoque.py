@@ -3371,6 +3371,47 @@ def garantir_script_precos_copiar(html):
     return html.replace('</body>', TAG_PRECOS_COPIAR + '\n</body>', 1)
 
 
+# ── Painel de Vendedores (gerado fora daqui, pelo build_painel.py) ──
+# O painel novo não tem a barra de abas do site. O robô injeta a barra no
+# topo de acompanhamento-vendedores.html sempre que ela estiver faltando
+# (ex.: logo depois de subir um painel recém-gerado). Idempotente.
+MENU_ABAS_VENDEDORES = """<!-- gtf-abas:inicio -->
+<style id="gtf-abas-css">
+#gtf-abas{position:relative;z-index:60;background:linear-gradient(135deg,#f0471c,#d11f12);padding:10px 12px;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif}
+#gtf-abas .gtf-abas-in{display:flex;gap:4px;width:fit-content;max-width:100%;margin:0 auto;padding:4px;border-radius:14px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#gtf-abas .gtf-abas-in::-webkit-scrollbar{display:none}
+#gtf-abas a{flex:0 0 auto;padding:8px 14px;border-radius:10px;color:#fff;text-decoration:none;font-size:12.5px;font-weight:700;white-space:nowrap;background:rgba(255,255,255,.10);line-height:1.2}
+#gtf-abas a:hover{background:rgba(255,255,255,.22)}
+#gtf-abas a.ativa{background:#fff;color:#b51a11;box-shadow:0 5px 16px rgba(70,8,4,.16)}
+@media (max-width:600px){#gtf-abas{padding:8px}#gtf-abas a{padding:7px 11px;font-size:12px}}
+@media print{#gtf-abas{display:none!important}}
+</style>
+<nav id="gtf-abas" aria-label="Painéis"><div class="gtf-abas-in">
+<a href="./index.html">📦 Terra Boa</a>
+<a href="./apucarana.html">📦 Apucarana</a>
+<a href="./tabela-precos.html">💰 Preços</a>
+<a href="./pedidos-em-aberto.html">📋 Pedidos</a>
+<a href="./propostas-retorno.html">🤝 Propostas</a>
+<a href="./acompanhamento-vendedores.html" class="ativa" aria-current="page">📈 Vendedores</a>
+<a href="./emails-padrao.html">📧 Emails</a>
+<a href="./ociosidade-frete.html">🚚 Ociosidade/Frete</a>
+</div></nav>
+<!-- gtf-abas:fim -->"""
+
+
+def garantir_menu_vendedores(html):
+    """Põe (ou atualiza) a barra de abas no topo do painel de vendedores."""
+    if "<!-- gtf-abas:inicio -->" in html:
+        return re.sub(r"<!-- gtf-abas:inicio -->.*?<!-- gtf-abas:fim -->",
+                      lambda m: MENU_ABAS_VENDEDORES, html, count=1, flags=re.S)
+    if 'class="page-tab' in html:   # painel antigo já tinha o menu próprio
+        return html
+    m = re.search(r"<body[^>]*>", html)
+    if not m:
+        return html
+    return html[:m.end()] + "\n" + MENU_ABAS_VENDEDORES + "\n" + html[m.end():]
+
+
 def corrigir_menu_em_todas_as_paginas():
     import glob
     for caminho in sorted(glob.glob("*.html")):
@@ -3380,6 +3421,8 @@ def corrigir_menu_em_todas_as_paginas():
             novo = garantir_menu_estoques(atual)
             if caminho.endswith('index.html') or caminho.endswith('apucarana.html'):
                 novo = garantir_script_pallets(novo)
+            if caminho.endswith('acompanhamento-vendedores.html'):
+                novo = garantir_menu_vendedores(novo)
             if caminho.endswith('pedidos-em-aberto.html'):
                 novo = garantir_script_pedidos_filial(novo)
             if caminho.endswith('tabela-precos.html'):
