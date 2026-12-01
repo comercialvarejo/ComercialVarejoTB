@@ -745,6 +745,14 @@ function verdictBox(r,cls,x){
     ${r.dec==='contra'?`<div class="vx"><div><span>Novo total</span><b class="num">${brl(totContra(x,r))}</b></div><div><span>Proposto</span><b class="num">${brl(tot(x).rs)}</b></div>${r.cd!=null?`<div><span>Desconto liberado</span><b class="num">${fmt(r.cd)}%</b></div>`:''}</div>`:''}
     <div class="vm num">${esc(r.porNome||'')} · ${fDT(r.em)}</div></div>`;
 }
+// Resumo para mandar ao cliente: sem status e sem retorno interno; se a contraproposta foi aceita, já sai com os preços combinados.
+function resumoCliente(x){const r=cur(x),aceita=status(x)==='aceita'&&r&&r.dec==='contra';
+  const its=itens(x).map((i,k)=>({...i,valor:aceita?Number(cprice(r,k,i))||0:Number(i.valor)||0}));
+  let kg=0,rs=0;its.forEach(i=>{kg+=Number(i.qtd)||0;rs+=(Number(i.qtd)||0)*i.valor;});
+  const desc=aceita&&r.cd!=null?r.cd:x.desc;
+  return [`Proposta ${x.n} — ${x.cliente}`,`Vendedor: ${vend(x)}${isRep(x)?' (representante)':''}${x.supervisor?' · Supervisor: '+x.supervisor:''}`,x.cod?`Código do cliente: ${x.cod}`:'',x.doc?`CNPJ/CPF: ${fmtDoc(x.doc)}`:'',
+    ...its.map(i=>`• ${i.produto}: ${fmt(i.qtd)} kg${i.cx?` (${fmt(i.cx)} cx)`:''} × ${pkg(i.valor)} = ${brl(i.qtd*i.valor)}`),
+    `Total: ${fmt(kg)} kg · ${brl(rs)} (média ${pkg(kg?rs/kg:0)})${desc?' · Desconto: '+fmt(desc)+'%':''}`,x.obs?`Obs.: ${x.obs}`:''].filter(Boolean).join('\n');}
 function summaryText(x){const r=cur(x),st=status(x),t=tot(x);const contra=r&&r.dec==='contra';
   return [`Proposta ${x.n} — ${x.cliente}`,`Vendedor: ${vend(x)}${isRep(x)?' (representante)':''}${x.supervisor?' · Supervisor: '+x.supervisor:''}`,x.cod?`Código do cliente: ${x.cod}`:'',x.doc?`CNPJ/CPF: ${fmtDoc(x.doc)}`:'',
     ...itens(x).map((i,k)=>`• ${i.produto}: ${fmt(i.qtd)} kg${i.cx?` (${fmt(i.cx)} cx)`:''} × ${pkg(i.valor)} = ${brl(i.qtd*i.valor)}${contra&&r.cvi&&r.cvi[k]!=null?` → contra ${pkg(r.cvi[k])}`:''}`),
@@ -772,7 +780,7 @@ function renderDetail(m,id,adm){
     ${!adm&&(st==='info'||st==='contra'||st==='recusada')?`<button class="btn small${st==='info'?' primary':''}" id="btnReenviar">${st==='info'?'Completar e reenviar':'Enviar nova versão'}</button>`:''}
     ${!adm&&(st==='aprovada'||st==='aceita')?`<button class="btn small primary" id="btnCopiarProp">Copiar proposta</button>`:''}
     ${adm&&c&&!S.respEdit?`<button class="btn small" id="btnAlterar">Alterar retorno</button>`:''}</div></div>`;
-  if(S.copy===id) h+=`<div class="copybox"><div class="flabel" style="margin-bottom:6px">Selecione e copie o texto</div><textarea id="copyArea" readonly>${esc(summaryText(x))}</textarea></div>`;
+  if(S.copy===id) h+=`<div class="copybox"><div class="flabel" style="margin-bottom:6px">Selecione e copie o texto</div><textarea id="copyArea" readonly>${esc(resumoCliente(x))}</textarea></div>`;
   h+=timeline(x);
   const t=tot(x); const showC=c&&c.dec==='contra'&&!(adm&&S.respEdit);
   const vRs=showC?totContra(x,c):t.rs; const vMed=t.kg?vRs/t.kg:0;
@@ -1014,7 +1022,7 @@ document.addEventListener('click',async ev=>{
     case 'btnAv': saveAv($('#avTxt').value); break;
     case 'btnLimparMinhas': limparMinhas(); break;
     case 'btnLimparTodas': limparTodas(); break;
-    case 'btnCopy': {const txt=summaryText(get(S.sel));
+    case 'btnCopy': {const txt=resumoCliente(get(S.sel));
       try{await navigator.clipboard.writeText(txt);toast('Resumo copiado.');}catch(e){S.copy=S.sel;render();const a=$('#copyArea');if(a){a.focus();a.select();}}
       break;}
   }
