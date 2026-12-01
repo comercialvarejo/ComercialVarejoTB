@@ -2478,94 +2478,7 @@ def atualizar_html(html, data, validades=None, linhas_brutas=None, programacao=N
     # renomeados entram no lugar certo sozinhos).
     new_html = ordenar_cards_alfabeticamente(new_html)
 
-    # Guarda o que zerou desde a última vez que o estoque REALMENTE mudou
-    # (usado pelo botão "Enviar no WhatsApp" - ver whatsapp-estoque.js).
-    new_html = registrar_mudanca_estoque(html, new_html, data)
-
     return new_html
-
-
-# ── Botão "Enviar no WhatsApp" ──────────────────────────────────────────
-# O robô roda de hora em hora mesmo sem ninguém mexer na planilha. Por isso
-# "zerou desde a última atualização" NÃO pode comparar com a rodada
-# anterior (quase sempre igual, e a lista viria vazia). O bloco abaixo guarda
-# os saldos da última vez que o estoque mudou de verdade; só quando os saldos
-# da planilha ficam diferentes dele é que a lista de zerados é recalculada.
-# Rodadas sem mudança deixam o bloco intocado.
-RE_BLOCO_MUDANCA = re.compile(
-    r'<script id="estoque-mudanca">\s*var ESTOQUE_MUDANCA = (\{.*?\});\s*</script>', re.S
-)
-
-_RE_CARD_NOME_COD = re.compile(
-    r'data-name="([^"]*)"[^>]*><div class="card-info"><div class="card-name">[^<]*</div>'
-    r'<div class="card-code">([^<·]+)[^<]*</div>'
-    r'(?:<div class="card-cancao">Cód\. Canção: ([^<]*)</div>)?'
-)
-
-
-def _mapa_nomes_cards(*htmls):
-    """Código Protheus -> (nome exibido, Cód. Canção), lido dos próprios
-    cards. Recebe o HTML antigo e o novo: um card que sumiu nesta rodada
-    ainda tem o nome guardado no antigo."""
-    import html as _html_mod
-    mapa = {}
-    for h in htmls:
-        for m in _RE_CARD_NOME_COD.finditer(h):
-            codigo = m.group(2).strip()
-            cancao = (m.group(3) or "").strip()
-            mapa[codigo] = (_html_mod.unescape(m.group(1)), "" if cancao == "—" else cancao)
-    return mapa
-
-
-def registrar_mudanca_estoque(html_antigo, html_novo, data):
-    agora = (datetime.now(timezone.utc) - timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%S")
-    saldos_novos = {c: round(float(v), 3) for c, v in data.items() if c.upper() != "CODIGO"}
-
-    m = RE_BLOCO_MUDANCA.search(html_novo)
-    anterior = None
-    if m:
-        try:
-            anterior = json.loads(m.group(1))
-        except ValueError:
-            anterior = None
-
-    if anterior and anterior.get("saldos") == saldos_novos:
-        return html_novo  # rodada de hora em hora sem mudança: nada a fazer
-
-    if anterior and isinstance(anterior.get("saldos"), dict):
-        base = anterior["saldos"]
-        anterior_em = anterior.get("mudouEm", "")
-        zerados_cod = [c for c, v in base.items() if v > 0 and saldos_novos.get(c, 0) <= 0]
-    else:
-        # Primeira rodada com o botão: ainda não existe "última mudança"
-        # guardada. Usa o histórico de tendência (últimas 4 rodadas) como
-        # aproximação: zerado = estava com saldo em alguma delas e agora não.
-        anterior_em = ""
-        zerados_cod = []
-        mh = re.search(r"var HISTORICO = (\{.*?\})\s*;", html_antigo, re.S)
-        if mh:
-            try:
-                hist = json.loads(mh.group(1))
-                zerados_cod = [c for c, arr in hist.items()
-                               if c in saldos_novos and saldos_novos[c] <= 0 and any(v > 0 for v in arr)]
-            except ValueError:
-                pass
-
-    nomes = _mapa_nomes_cards(html_antigo, html_novo)
-    zerados = []
-    for c in zerados_cod:
-        nome, cancao = nomes.get(c, (NOME_CANONICO.get(c, c), ""))
-        zerados.append({"c": c, "n": nome, "cc": cancao})
-    zerados.sort(key=lambda z: _chave_ordem_alfabetica(z["n"]))
-
-    bloco_dados = {"mudouEm": agora, "anteriorEm": anterior_em, "zerados": zerados, "saldos": saldos_novos}
-    bloco = ('<script id="estoque-mudanca">var ESTOQUE_MUDANCA = '
-             + json.dumps(bloco_dados, ensure_ascii=False) + ';</script>')
-    if m:
-        return html_novo[: m.start()] + bloco + html_novo[m.end():]
-    if "</body>" in html_novo:
-        return html_novo.replace("</body>", bloco + "\n</body>", 1)
-    return html_novo
 
 
 def fmt_preco(v):
@@ -3481,7 +3394,6 @@ MENU_ABAS_VENDEDORES = """<!-- gtf-abas:inicio -->
 <a href="./propostas-retorno.html">🤝 Propostas</a>
 <a href="./acompanhamento-vendedores.html" class="ativa" aria-current="page">📈 Vendedores</a>
 <a href="./emails-padrao.html">📧 Emails</a>
-<a href="./ociosidade-frete.html">🚚 Ociosidade/Frete</a>
 </div></nav>
 <!-- gtf-abas:fim -->"""
 
@@ -3499,6 +3411,16 @@ def garantir_menu_vendedores(html):
     return html[:m.end()] + "\n" + MENU_ABAS_VENDEDORES + "\n" + html[m.end():]
 
 
+# A aba Ociosidade/Frete saiu do site (o painel foi para outro repositório).
+# O robô tira qualquer link para ela do menu de todas as páginas.
+RE_ABA_OCIOSIDADE = re.compile(
+    r'\n?[ \t]*<a href="\./ociosidade-frete\.html"[^>]*>🚚 Ociosidade/Frete</a>')
+
+
+def remover_aba_ociosidade(html):
+    return RE_ABA_OCIOSIDADE.sub("", html)
+
+
 def corrigir_menu_em_todas_as_paginas():
     import glob
     for caminho in sorted(glob.glob("*.html")):
@@ -3506,6 +3428,7 @@ def corrigir_menu_em_todas_as_paginas():
             with open(caminho, encoding="utf-8") as f:
                 atual = f.read()
             novo = garantir_menu_estoques(atual)
+            novo = remover_aba_ociosidade(novo)
             if caminho.endswith('index.html') or caminho.endswith('apucarana.html'):
                 novo = garantir_script_pallets(novo)
             if caminho.endswith('acompanhamento-vendedores.html'):
@@ -3529,21 +3452,6 @@ def corrigir_menu_em_todas_as_paginas():
 # O código do botão fica em solicitar-vencimento.js (raiz do repositório).
 # O robô só garante que apucarana.html carrega esse arquivo (idempotente).
 TAG_SOLICITAR_VENC = '<script src="./solicitar-vencimento.js" defer></script>'
-
-
-TAG_WHATSAPP = '<script src="./whatsapp-estoque.js" defer></script>'
-
-
-def garantir_script_whatsapp(html):
-    """Põe o botão "Enviar no WhatsApp" nos painéis de estoque (Terra Boa e
-    Apucarana). Só entra se o arquivo whatsapp-estoque.js existir no repo."""
-    if 'whatsapp-estoque.js' in html:
-        return html
-    if not os.path.exists("whatsapp-estoque.js"):
-        return html
-    if '</body>' not in html:
-        return html
-    return html.replace('</body>', TAG_WHATSAPP + '\n</body>', 1)
 
 
 def garantir_script_solicitacao(html):
@@ -3593,7 +3501,6 @@ def atualizar_apucarana(houve_erro_ref):
         novo_ap = atualizar_html(html_ap, data_ap, validades_ap, linhas_ap, programacao_ap, nomes_prog_ap, nome_estoque="Apucarana")
         novo_ap = novo_ap.replace(MARCADOR_PRIMEIRA_CARGA, "")
         novo_ap = garantir_script_solicitacao(novo_ap)
-        novo_ap = garantir_script_whatsapp(novo_ap)
         with open(REPO_APUCARANA_PATH, "w", encoding="utf-8") as f:
             f.write(novo_ap)
         print(f"OK - Apucarana: {len(data_ap)} códigos de estoque, {len(validades_ap)} com validade, {len(programacao_ap)} com programação processados" + (" (primeira carga)." if primeira else "."))
@@ -3644,7 +3551,6 @@ def main():
     try:
         validar_estoque(data, html)
         new_html = atualizar_html(html, data, validades, linhas_brutas, programacao, nomes_produto_programacao, nome_estoque="Terra Boa")
-        new_html = garantir_script_whatsapp(new_html)
         with open(REPO_INDEX_PATH, "w", encoding="utf-8") as f:
             f.write(new_html)
         print(f"OK - {len(data)} códigos de estoque, {len(validades)} códigos com validade, {len(programacao)} códigos com programação processados.")
