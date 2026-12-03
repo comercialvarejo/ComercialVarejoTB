@@ -39,6 +39,7 @@ EMPENHO_PARA_REQ_PV_RESERVA, ESTOQUE_DISPONIVEL, DT_ULT_MOV
 import os
 import re
 import csv
+import unicodedata
 import json
 import sys
 from datetime import datetime, timedelta, timezone
@@ -1763,16 +1764,31 @@ def carregar_validades(csv_text):
     hoje = datetime.now(timezone.utc) - timedelta(hours=3)
     hoje = hoje.replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=None)
 
+    # Relatório de validade "cru" (ex.: Validade Apucarana.xlsx colado na aba):
+    # cabeçalho com "Código do cliente" / "Validade" / "Peso líquido" em qualquer
+    # posição. Nesse caso lê pelas colunas e ignora a linha "Total (...)".
+    def _norm(x):
+        return unicodedata.normalize("NFKD", str(x or "")).encode("ascii", "ignore").decode().strip().lower()
+    col_cod, col_peso, col_val, inicio = 0, 1, 2, 2
+    for i, r in enumerate(rows[:6]):
+        cab = [_norm(c) for c in r]
+        if "codigo do cliente" in cab and "validade" in cab and "peso liquido" in cab:
+            col_cod, col_peso, col_val = cab.index("codigo do cliente"), cab.index("peso liquido"), cab.index("validade")
+            inicio = i + 1
+            break
+
     validades = {}
-    for r in rows[2:]:
-        if not r or not r[0]:
+    for r in rows[inicio:]:
+        if not r or len(r) <= col_cod or not r[col_cod] or not r[col_cod].strip():
             continue
-        codigo = r[0].strip()
+        codigo = r[col_cod].strip()
+        if _norm(codigo).startswith("total"):
+            continue
         try:
-            peso = float(str(r[1]).replace(".", "").replace(",", ".")) if r[1] else 0
+            peso = float(str(r[col_peso]).replace(".", "").replace(",", ".")) if len(r) > col_peso and r[col_peso] else 0
         except (ValueError, IndexError):
             peso = 0
-        data_str = r[2].strip() if len(r) > 2 else ""
+        data_str = r[col_val].strip() if len(r) > col_val else ""
         # Linha sem data utilizável - célula vazia, o texto "Sem data", ou
         # qualquer formato diferente de dd/mm/aaaa - entra assim mesmo,
         # marcada com "sd": True. Antes ela era descartada em silêncio e o
@@ -2534,6 +2550,13 @@ SUFIXO_POR_DATA_SEC = {
 # card que já existia com outro nome.
 NOME_CANONICO_PRECO = {
     # "peito|filezinho sassami ind ou 1kg": "Filezinho Sassami Ind. ou Pct 1kg",
+    "resfBdj|figado": "Fígado BDJ 600g",
+    "resfBdj|pescoco": "Pescoço",
+    "resfBdj|moela": "Moela BDJ 600g",
+    "resfBdj|coracao": "Coração",
+    "resfBdj|sambiquira": "Sambiquira",
+    "resfBdj|pes": "Pés",
+    "perna|sobrecoxa": "Sobrecoxa",
 }
 
 
@@ -2834,6 +2857,22 @@ def atualizar_precos_html(html, precos):
     new_html = re.sub(
         r'(<div class="validity-badge">📅 Válida até )\d{2}/\d{2}/\d{4}(</div>)',
         rf"\g<1>{nova_validade}\g<2>",
+        new_html,
+    )
+
+    # ── Mês de referência no cabeçalho e no título: sempre o mês atual ──
+    meses = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho",
+             "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"]
+    mes_ano = f"{meses[hoje_brt.month - 1]} {hoje_brt.year}"
+    nomes_mes = "|".join(meses)
+    new_html = re.sub(
+        rf'(<p>)(?:{nomes_mes}) \d{{4}}( · Varejo)',
+        rf"\g<1>{mes_ano}\g<2>",
+        new_html,
+    )
+    new_html = re.sub(
+        rf'(<title>Tabela de Preços – )(?:{nomes_mes}) \d{{4}}(</title>)',
+        rf"\g<1>{mes_ano}\g<2>",
         new_html,
     )
 
@@ -3264,6 +3303,153 @@ def garantir_menu_estoques(html):
     return novo
 
 
+# ── Tabela de Preços: contraste do tema claro (filtros/busca) ──
+# No tema claro os "cardzinhos" de filtro e a busca ficavam branco sobre
+# branco. O bloco abaixo é injetado (e atualizado, se mudar) em toda rodada.
+CSS_TEMA_CLARO_PRECOS = r'''<style id="ajuste-tema-claro">
+/* Tema claro: realça letras e cards dos filtros (antes branco sobre branco) */
+html:not([data-theme="dark"]) body:not(.dark) .search-wrap input{background:#fff !important;border:1.5px solid #cfc4b4 !important;color:#241B15 !important;box-shadow:0 1px 3px rgba(36,27,21,.08)}
+html:not([data-theme="dark"]) body:not(.dark) .search-wrap input::placeholder{color:#6b5f55 !important;font-weight:500}
+html:not([data-theme="dark"]) body:not(.dark) .search-wrap input:focus{background:#fff !important;border-color:#be1c10 !important;box-shadow:0 0 0 3px rgba(190,28,16,.15)}
+html:not([data-theme="dark"]) body:not(.dark) .search-wrap::before{border-color:#6b5f55 !important}
+html:not([data-theme="dark"]) body:not(.dark) .search-wrap::after{background:#6b5f55 !important}
+html:not([data-theme="dark"]) body:not(.dark) .pill{background:#fff !important;color:#3b3029 !important;border:1.5px solid #cfc4b4 !important;box-shadow:0 1px 2px rgba(36,27,21,.06)}
+html:not([data-theme="dark"]) body:not(.dark) .pill:hover{border-color:#be1c10 !important;color:#be1c10 !important}
+html:not([data-theme="dark"]) body:not(.dark) .pill.active{background:linear-gradient(135deg,#d3201a,#a3120c) !important;color:#fff !important;border-color:transparent !important}
+html:not([data-theme="dark"]) body:not(.dark) .pill.priority-pill{background:#e6f6ec !important;color:#0f5c33 !important;border-color:#2e9e5b !important}
+html:not([data-theme="dark"]) body:not(.dark) .pill.priority-pill:hover{background:#d3f0dc !important;color:#0f5c33 !important;border-color:#1f8a4a !important}
+html:not([data-theme="dark"]) body:not(.dark) .pill.priority-pill.active{background:#14804a !important;color:#fff !important;border-color:#14804a !important}
+html:not([data-theme="dark"]) body:not(.dark) .pill.copa-pill{background:#fff6cc !important;color:#173f9c !important;border-color:#e0b400 !important}
+html:not([data-theme="dark"]) body:not(.dark) .pill.copa-pill:hover{background:#ffee99 !important;color:#173f9c !important;border-color:#c99a00 !important}
+html:not([data-theme="dark"]) body:not(.dark) .pill.copa-pill.active{background:#ffd800 !important;color:#0b2a7a !important;border-color:#ffd800 !important}
+</style>'''
+
+
+def garantir_css_tema_claro(html):
+    if '</head>' not in html:
+        return html
+    if 'id="ajuste-tema-claro"' in html:
+        return re.sub(r'<style id="ajuste-tema-claro">.*?</style>', lambda m: CSS_TEMA_CLARO_PRECOS, html, count=1, flags=re.S)
+    return html.replace('</head>', CSS_TEMA_CLARO_PRECOS + '\n</head>', 1)
+
+
+# ── Selo "cx/pallet" nos cards (Terra Boa e Apucarana) ──
+# A lista de pallets e o código do selo ficam em pallets.js (raiz do
+# repositório). O robô só garante que as duas páginas carregam esse arquivo.
+TAG_PALLETS = '<script src="./pallets.js" defer></script>'
+
+
+def garantir_script_pallets(html):
+    if 'pallets.js' in html or '</body>' not in html:
+        return html
+    if not os.path.exists("pallets.js"):
+        return html
+    return html.replace('</body>', TAG_PALLETS + '\n</body>', 1)
+
+
+# ── Pedidos em Aberto: filial de cada pedido (pedidos-filial.js) ──
+TAG_PEDIDOS_FILIAL = '<script src="./pedidos-filial.js" defer></script>'
+
+
+def garantir_script_pedidos_filial(html):
+    if 'pedidos-filial.js' in html or '</body>' not in html:
+        return html
+    if not os.path.exists("pedidos-filial.js"):
+        return html
+    return html.replace('</body>', TAG_PEDIDOS_FILIAL + '\n</body>', 1)
+
+
+# ── Tabela de Preços: botão de copiar o código do produto (precos-copiar.js) ──
+TAG_PRECOS_COPIAR = '<script src="./precos-copiar.js" defer></script>'
+
+
+def garantir_script_precos_copiar(html):
+    if 'precos-copiar.js' in html or '</body>' not in html:
+        return html
+    if not os.path.exists("precos-copiar.js"):
+        return html
+    return html.replace('</body>', TAG_PRECOS_COPIAR + '\n</body>', 1)
+
+
+# ── Painel de Vendedores (gerado fora daqui, pelo build_painel.py) ──
+# O painel novo não tem a barra de abas do site. O robô injeta a barra no
+# topo de acompanhamento-vendedores.html sempre que ela estiver faltando
+# (ex.: logo depois de subir um painel recém-gerado). Idempotente.
+MENU_ABAS_VENDEDORES = """<!-- gtf-abas:inicio -->
+<style id="gtf-abas-css">
+#gtf-abas{position:relative;z-index:60;background:linear-gradient(135deg,#f0471c,#d11f12);padding:10px 12px;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif}
+#gtf-abas .gtf-abas-in{display:flex;gap:4px;width:fit-content;max-width:100%;margin:0 auto;padding:4px;border-radius:14px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#gtf-abas .gtf-abas-in::-webkit-scrollbar{display:none}
+#gtf-abas a{flex:0 0 auto;padding:8px 14px;border-radius:10px;color:#fff;text-decoration:none;font-size:12.5px;font-weight:700;white-space:nowrap;background:rgba(255,255,255,.10);line-height:1.2}
+#gtf-abas a:hover{background:rgba(255,255,255,.22)}
+#gtf-abas a.ativa{background:#fff;color:#b51a11;box-shadow:0 5px 16px rgba(70,8,4,.16)}
+@media (max-width:600px){#gtf-abas{padding:8px}#gtf-abas a{padding:7px 11px;font-size:12px}}
+@media print{#gtf-abas{display:none!important}}
+</style>
+<nav id="gtf-abas" aria-label="Painéis"><div class="gtf-abas-in">
+<a href="./index.html">📦 Terra Boa</a>
+<a href="./apucarana.html">📦 Apucarana</a>
+<a href="./tabela-precos.html">💰 Preços</a>
+<a href="./pedidos-em-aberto.html">📋 Pedidos</a>
+<a href="./propostas-retorno.html">🤝 Propostas</a>
+<a href="./acompanhamento-vendedores.html" class="ativa" aria-current="page">📈 Vendedores</a>
+<a href="./emails-padrao.html">📧 Emails</a>
+</div></nav>
+<!-- gtf-abas:fim -->"""
+
+
+def garantir_menu_vendedores(html):
+    """Põe (ou atualiza) a barra de abas no topo do painel de vendedores."""
+    if "<!-- gtf-abas:inicio -->" in html:
+        return re.sub(r"<!-- gtf-abas:inicio -->.*?<!-- gtf-abas:fim -->",
+                      lambda m: MENU_ABAS_VENDEDORES, html, count=1, flags=re.S)
+    if 'class="page-tab' in html:   # painel antigo já tinha o menu próprio
+        return html
+    m = re.search(r"<body[^>]*>", html)
+    if not m:
+        return html
+    return html[:m.end()] + "\n" + MENU_ABAS_VENDEDORES + "\n" + html[m.end():]
+
+
+# A aba Ociosidade/Frete saiu do site (o painel foi para outro repositório).
+# O robô tira qualquer link para ela do menu de todas as páginas.
+RE_ABA_OCIOSIDADE = re.compile(
+    r'\n?[ \t]*<a href="\./ociosidade-frete\.html"[^>]*>🚚 Ociosidade/Frete</a>')
+
+
+def remover_aba_ociosidade(html):
+    return RE_ABA_OCIOSIDADE.sub("", html)
+
+
+# ── Login nos painéis (Terra Boa, Apucarana, Preços, Propostas) ──
+# A tela de login fica em acesso.js (raiz do repositório). O robô garante que
+# essas páginas carregam o acesso.js logo no início do <head>, com ?v= do
+# conteúdo do arquivo (assim, ao trocar senhas, o navegador pega a versão nova).
+PAGINAS_COM_LOGIN = ("index.html", "apucarana.html", "tabela-precos.html", "propostas-retorno.html")
+
+
+def _versao_acesso():
+    import hashlib
+    try:
+        with open("acesso.js", "rb") as f:
+            return hashlib.md5(f.read()).hexdigest()[:10]
+    except OSError:
+        return None
+
+
+def garantir_acesso(html):
+    v = _versao_acesso()
+    if not v:
+        return html
+    tag = f'<script src="./acesso.js?v={v}"></script>'
+    if re.search(r'<script src="\./acesso\.js(?:\?v=[0-9a-f]+)?"></script>', html):
+        return re.sub(r'<script src="\./acesso\.js(?:\?v=[0-9a-f]+)?"></script>', tag, html, count=1)
+    m = re.search(r"<head(?:\s[^>]*)?>", html, re.I)
+    if not m:
+        return html
+    return html[:m.end()] + "\n" + tag + html[m.end():]
+
+
 def corrigir_menu_em_todas_as_paginas():
     import glob
     for caminho in sorted(glob.glob("*.html")):
@@ -3271,12 +3457,42 @@ def corrigir_menu_em_todas_as_paginas():
             with open(caminho, encoding="utf-8") as f:
                 atual = f.read()
             novo = garantir_menu_estoques(atual)
+            novo = remover_aba_ociosidade(novo)
+            if os.path.basename(caminho) in PAGINAS_COM_LOGIN:
+                novo = garantir_acesso(novo)
+            if caminho.endswith('index.html') or caminho.endswith('apucarana.html'):
+                novo = garantir_script_pallets(novo)
+            if caminho.endswith('acompanhamento-vendedores.html'):
+                novo = garantir_menu_vendedores(novo)
+            if caminho.endswith('pedidos-em-aberto.html'):
+                novo = garantir_script_pedidos_filial(novo)
+            if caminho.endswith('tabela-precos.html'):
+                novo = garantir_css_tema_claro(novo)
+                novo = garantir_script_precos_copiar(novo)
+                if 'id="ajuste-tema-claro"' in novo:
+                    print('OK - ajuste do tema claro presente em tabela-precos.html')
             if novo != atual:
                 with open(caminho, "w", encoding="utf-8") as f:
                     f.write(novo)
                 print(f"OK - menu de abas atualizado em {caminho}")
         except Exception as e:
             print(f"AVISO - não consegui ajustar o menu de {caminho}: {e}")
+
+
+# ── Botão "Solicitar data de vencimento" (só Apucarana) ──
+# O código do botão fica em solicitar-vencimento.js (raiz do repositório).
+# O robô só garante que apucarana.html carrega esse arquivo (idempotente).
+TAG_SOLICITAR_VENC = '<script src="./solicitar-vencimento.js" defer></script>'
+
+
+def garantir_script_solicitacao(html):
+    if 'solicitar-vencimento.js' in html:
+        return html
+    if not os.path.exists("solicitar-vencimento.js"):
+        return html
+    if '</body>' not in html:
+        return html
+    return html.replace('</body>', TAG_SOLICITAR_VENC + '\n</body>', 1)
 
 
 def atualizar_apucarana(houve_erro_ref):
@@ -3315,6 +3531,7 @@ def atualizar_apucarana(houve_erro_ref):
         validar_estoque(data_ap, html_ap, ignorar_queda=primeira)
         novo_ap = atualizar_html(html_ap, data_ap, validades_ap, linhas_ap, programacao_ap, nomes_prog_ap, nome_estoque="Apucarana")
         novo_ap = novo_ap.replace(MARCADOR_PRIMEIRA_CARGA, "")
+        novo_ap = garantir_script_solicitacao(novo_ap)
         with open(REPO_APUCARANA_PATH, "w", encoding="utf-8") as f:
             f.write(novo_ap)
         print(f"OK - Apucarana: {len(data_ap)} códigos de estoque, {len(validades_ap)} com validade, {len(programacao_ap)} com programação processados" + (" (primeira carga)." if primeira else "."))
