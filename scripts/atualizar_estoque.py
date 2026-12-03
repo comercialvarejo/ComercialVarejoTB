@@ -3421,6 +3421,35 @@ def remover_aba_ociosidade(html):
     return RE_ABA_OCIOSIDADE.sub("", html)
 
 
+# ── Login nos painéis (Terra Boa, Apucarana, Preços, Propostas) ──
+# A tela de login fica em acesso.js (raiz do repositório). O robô garante que
+# essas páginas carregam o acesso.js logo no início do <head>, com ?v= do
+# conteúdo do arquivo (assim, ao trocar senhas, o navegador pega a versão nova).
+PAGINAS_COM_LOGIN = ("index.html", "apucarana.html", "tabela-precos.html", "propostas-retorno.html")
+
+
+def _versao_acesso():
+    import hashlib
+    try:
+        with open("acesso.js", "rb") as f:
+            return hashlib.md5(f.read()).hexdigest()[:10]
+    except OSError:
+        return None
+
+
+def garantir_acesso(html):
+    v = _versao_acesso()
+    if not v:
+        return html
+    tag = f'<script src="./acesso.js?v={v}"></script>'
+    if re.search(r'<script src="\./acesso\.js(?:\?v=[0-9a-f]+)?"></script>', html):
+        return re.sub(r'<script src="\./acesso\.js(?:\?v=[0-9a-f]+)?"></script>', tag, html, count=1)
+    m = re.search(r"<head(?:\s[^>]*)?>", html, re.I)
+    if not m:
+        return html
+    return html[:m.end()] + "\n" + tag + html[m.end():]
+
+
 def corrigir_menu_em_todas_as_paginas():
     import glob
     for caminho in sorted(glob.glob("*.html")):
@@ -3429,6 +3458,8 @@ def corrigir_menu_em_todas_as_paginas():
                 atual = f.read()
             novo = garantir_menu_estoques(atual)
             novo = remover_aba_ociosidade(novo)
+            if os.path.basename(caminho) in PAGINAS_COM_LOGIN:
+                novo = garantir_acesso(novo)
             if caminho.endswith('index.html') or caminho.endswith('apucarana.html'):
                 novo = garantir_script_pallets(novo)
             if caminho.endswith('acompanhamento-vendedores.html'):

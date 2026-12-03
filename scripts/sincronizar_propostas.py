@@ -116,6 +116,21 @@ def colar_barra(html):
     return html[:corte] + BARRA + html[corte:]
 
 
+def colar_acesso(html):
+    """Tela de login (acesso.js na raiz) no início do <head>. Mesma regra do
+    robô do estoque (scripts/atualizar_estoque.py > garantir_acesso)."""
+    import hashlib
+    try:
+        with open("acesso.js", "rb") as f:
+            v = hashlib.md5(f.read()).hexdigest()[:10]
+    except OSError:
+        return html
+    m = re.search(r"<head(?:\s[^>]*)?>", html, re.I)
+    if not m:
+        return html
+    return html[:m.end()] + f'\n<script src="./acesso.js?v={v}"></script>' + html[m.end():]
+
+
 def ajustar_titulo(html):
     """Deixa claro na aba do navegador que é o painel do Estoque."""
     return re.sub(
@@ -144,7 +159,7 @@ def main():
         print("   O propostas-retorno.html atual foi mantido como está.")
         return 1
 
-    novo = ajustar_titulo(colar_barra(bruto))
+    novo = colar_acesso(ajustar_titulo(colar_barra(bruto)))
 
     if os.path.exists(DESTINO):
         with open(DESTINO, encoding="utf-8") as f:
