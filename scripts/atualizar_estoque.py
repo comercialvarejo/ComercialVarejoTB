@@ -2973,6 +2973,9 @@ def carregar_pedidos(csv_text):
 # depois.
 SENHAS_INICIAIS = {
     # "VENDEDOR TESTE NOVO": "1234",
+    # mesma senha do Painel de Vendedores / login dos painéis
+    "EBER BORGES": "0609",
+    "WELKER FALEIROS MENDES": "0907",
 }
 
 
