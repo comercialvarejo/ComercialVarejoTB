@@ -20,6 +20,9 @@ correspondente):
   GSHEET_VALIDADES_CSV_URL   -> botão "ver validades" de cada card
   GSHEET_PRECOS_CSV_URL      -> tabela-precos.html
   GSHEET_PEDIDOS_CSV_URL     -> pedidos-em-aberto.html
+  GSHEET_PEDIDOS_CSV_URL_APUCARANA -> aba "Pedidos em Aberto Apucarana": entra
+                                 no mesmo painel de pedidos, junto com a aba
+                                 "Pedidos em Aberto" (filtro por filial)
   GSHEET_PROGRAMACAO_CSV_URL -> botão "🚚 programação" de cada card do
                                  estoque (planilha de programação de
                                  cargas, cruzada pela coluna CÓDIGO PROTHEUS)
@@ -51,6 +54,7 @@ CSV_URL = os.environ["GSHEET_CSV_URL"]
 VALIDADES_CSV_URL = os.environ.get("GSHEET_VALIDADES_CSV_URL")
 PRECOS_CSV_URL = os.environ.get("GSHEET_PRECOS_CSV_URL")
 PEDIDOS_CSV_URL = os.environ.get("GSHEET_PEDIDOS_CSV_URL")
+PEDIDOS_APUCARANA_CSV_URL = os.environ.get("GSHEET_PEDIDOS_CSV_URL_APUCARANA")
 PROGRAMACAO_CSV_URL = os.environ.get("GSHEET_PROGRAMACAO_CSV_URL")
 APUCARANA_CSV_URL = os.environ.get("GSHEET_CSV_URL_APUCARANA")
 APUCARANA_VALIDADES_CSV_URL = os.environ.get("GSHEET_VALIDADES_CSV_URL_APUCARANA")
@@ -2879,6 +2883,35 @@ def atualizar_precos_html(html, precos):
     return new_html
 
 
+def juntar_pedidos_apucarana(csv_principal):
+    """Acrescenta as linhas da aba "Pedidos em Aberto Apucarana" (mesmo
+    layout: linha 1 vazia, cabeçalho na 2, dados a partir da 3) às da aba
+    "Pedidos em Aberto". Linha idêntica nas duas abas entra uma vez só.
+    Se a aba da Apucarana falhar, segue só com a principal."""
+    if not PEDIDOS_APUCARANA_CSV_URL:
+        return csv_principal
+    try:
+        texto_ap = baixar_csv(PEDIDOS_APUCARANA_CSV_URL)
+    except Exception as e:
+        print(f"AVISO - pedidos Apucarana: não consegui baixar a aba ({e}); seguindo só com a aba principal.")
+        return csv_principal
+    principal = list(csv.reader(StringIO(csv_principal)))
+    vistos = {tuple(r) for r in principal[2:]}
+    novas = 0
+    for r in list(csv.reader(StringIO(texto_ap)))[2:]:
+        if not r or not r[0] or len(r) < 25 or tuple(r) in vistos:
+            continue
+        principal.append(r)
+        vistos.add(tuple(r))
+        novas += 1
+    print(f"OK - pedidos Apucarana: {novas} linha(s) da aba 'Pedidos em Aberto Apucarana'.")
+    while len(principal) < 2:
+        principal.insert(0, [])
+    saida = StringIO()
+    csv.writer(saida).writerows(principal)
+    return saida.getvalue()
+
+
 def carregar_pedidos(csv_text):
     """Lê a planilha bruta de pedidos (mesmas colunas do relatório do ERP:
     Lj Embarque, Cod. Vendedor, Vendedor, Pedido, Data Pedido, Liberado,
@@ -3630,7 +3663,7 @@ def main():
 
     if PEDIDOS_CSV_URL:
         try:
-            pedidos_csv_text = baixar_csv(PEDIDOS_CSV_URL)
+            pedidos_csv_text = juntar_pedidos_apucarana(baixar_csv(PEDIDOS_CSV_URL))
             pedidos = carregar_pedidos(pedidos_csv_text)
 
             with open(REPO_PEDIDOS_PATH, encoding="utf-8") as f:
