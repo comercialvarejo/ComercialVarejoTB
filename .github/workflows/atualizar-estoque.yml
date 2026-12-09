@@ -52,6 +52,7 @@ jobs:
           GSHEET_VALIDADES_CSV_URL: ${{ secrets.GSHEET_VALIDADES_CSV_URL }}
           GSHEET_PRECOS_CSV_URL: ${{ secrets.GSHEET_PRECOS_CSV_URL }}
           GSHEET_PEDIDOS_CSV_URL: ${{ secrets.GSHEET_PEDIDOS_CSV_URL }}
+          GSHEET_PEDIDOS_CSV_URL_APUCARANA: ${{ secrets.GSHEET_PEDIDOS_CSV_URL_APUCARANA }}
           GSHEET_PROGRAMACAO_CSV_URL: ${{ secrets.GSHEET_PROGRAMACAO_CSV_URL }}
           # Painel Estoque Apucarana (apucarana.html): abas próprias da filial.
           GSHEET_CSV_URL_APUCARANA: ${{ secrets.GSHEET_CSV_URL_APUCARANA }}
