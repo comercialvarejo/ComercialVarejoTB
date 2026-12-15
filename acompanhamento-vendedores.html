@@ -394,6 +394,58 @@ table.pbi th.ord{cursor:pointer}
 </style>
 </head>
 <body>
+<!-- gtf-abas:inicio -->
+<style id="gtf-abas-css">
+#gtf-abas{position:relative;z-index:60;background:linear-gradient(135deg,#f0471c,#d11f12);padding:10px 12px;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif}
+#gtf-abas .gtf-abas-in{display:flex;gap:4px;width:fit-content;max-width:100%;margin:0 auto;padding:4px;border-radius:14px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#gtf-abas .gtf-abas-in::-webkit-scrollbar{display:none}
+#gtf-abas a{flex:0 0 auto;padding:8px 14px;border-radius:10px;color:#fff;text-decoration:none;font-size:12.5px;font-weight:700;white-space:nowrap;background:rgba(255,255,255,.10);line-height:1.2}
+#gtf-abas a:hover{background:rgba(255,255,255,.22)}
+#gtf-abas a.ativa{background:#fff;color:#b51a11;box-shadow:0 5px 16px rgba(70,8,4,.16)}
+@media (max-width:600px){#gtf-abas{padding:8px}#gtf-abas a{padding:7px 11px;font-size:12px}}
+@media print{#gtf-abas{display:none!important}}
+/* celular: nome do cliente/produto completo (quebra linha em vez de "...")
+   e aviso para arrastar a tabela quando houver mais colunas */
+@media (max-width:760px){
+table.pbi td:first-child,table.pbi td.tx,table.heat td:first-child{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;max-width:58vw!important;min-width:8.5em;word-break:normal;overflow-wrap:break-word;line-height:1.25}
+table.pbi td.tx:not(:first-child){max-width:40vw!important;min-width:6em}
+table.pbi th,table.pbi td{padding:6px 7px}
+.gtf-rola-aviso{font-size:11.5px;font-weight:600;color:#b51a11;margin:2px 2px 6px;display:flex;align-items:center;gap:6px}
+}
+@media (min-width:761px){.gtf-rola-aviso{display:none}}
+</style>
+<nav id="gtf-abas" aria-label="Painéis"><div class="gtf-abas-in">
+<a href="./index.html">📦 Terra Boa</a>
+<a href="./apucarana.html">📦 Apucarana</a>
+<a href="./tabela-precos.html">💰 Preços</a>
+<a href="./pedidos-em-aberto.html">📋 Pedidos</a>
+<a href="./propostas-retorno.html">🤝 Propostas</a>
+<a href="./acompanhamento-vendedores.html" class="ativa" aria-current="page">📈 Vendedores</a>
+<a href="./emails-padrao.html">📧 Emails</a>
+</div></nav>
+<script id="gtf-mobile-js">
+(function(){
+  var t=null;
+  function avisos(){
+    if(window.innerWidth>760)return;
+    document.querySelectorAll(".tbl-wrap").forEach(function(w){
+      var precisa=w.offsetParent&&w.scrollWidth>w.clientWidth+8;
+      var av=w.previousElementSibling;
+      var tem=av&&av.classList&&av.classList.contains("gtf-rola-aviso");
+      if(precisa&&!tem){var d=document.createElement("div");d.className="gtf-rola-aviso";
+        d.textContent="↔ Arraste a tabela para o lado para ver todas as colunas";w.parentNode.insertBefore(d,w);}
+      else if(!precisa&&tem){av.remove();}
+    });
+  }
+  function ini(){avisos();
+    try{new MutationObserver(function(){clearTimeout(t);t=setTimeout(avisos,150);})
+      .observe(document.body,{childList:true,subtree:true});}catch(e){}
+    window.addEventListener("resize",function(){clearTimeout(t);t=setTimeout(avisos,150);});}
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",ini);else ini();
+})();
+</script>
+<!-- gtf-abas:fim -->
+
 
 <section id="login">
   <div class="login-card" id="loginForm">
